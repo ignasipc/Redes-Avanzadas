@@ -15,4 +15,5 @@ module "aquarium" {
   lb_policy    = "leastconn"
   enable_monitoring      = true
   grafana_admin_password = var.grafana_admin_password
+  storage_port = 8333
 }

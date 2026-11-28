@@ -114,7 +114,7 @@
                  data-temperature="{{ fish.temperature }}"
                  data-stock="{{ fish.stock }}">
           <div class="fish-visual fish-visual--{% if fish.water_type == 'salada' %}coral{% elif fish.temperature == 'fria' %}mint{% else %}aqua{% endif %}">
-            {% if fish.image_mime_type %}<img class="fish-image" src="/fish/{{ fish.id }}/image" alt="{{ fish.name }}" loading="lazy">{% else %}<span class="fish-image-placeholder" aria-hidden="true">{% if fish.water_type == 'salada' %}🐠{% else %}🐟{% endif %}</span>{% endif %}
+            {% if fish.image_url %}<img class="fish-image" src="{{ fish.image_url }}" alt="{{ fish.name }}" loading="lazy">{% else %}<span class="fish-image-placeholder" aria-hidden="true">{% if fish.water_type == 'salada' %}🐠{% else %}🐟{% endif %}</span>{% endif %}
             {% if not offline_mode %}<span class="water-chip">{% if fish.water_type == 'dulce' %}Agua dulce{% else %}Agua salada{% endif %}</span>{% endif %}
           </div>
           <div class="fish-card-content">

@@ -16,4 +16,5 @@ module "aquarium" {
   enable_monitoring      = true
   grafana_admin_password = var.grafana_admin_password
   grafana_port = 3001
+  storage_port = 8334
 }

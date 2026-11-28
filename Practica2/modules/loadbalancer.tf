@@ -19,6 +19,8 @@ resource "docker_container" "lb" {
       policy          = var.lb_policy
       backends        = docker_container.web[*].name
       metrics_enabled = var.enable_monitoring
+      bucket = local.images_bucket
+      storage_host = docker_container.storage.name
     })
   }
 

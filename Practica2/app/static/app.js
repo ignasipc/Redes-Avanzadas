@@ -345,7 +345,7 @@
   function cardMarkup(fish) {
     const accent = fish.water_type === 'salada' ? 'coral' : (fish.temperature === 'fria' ? 'mint' : 'aqua');
     const emoji = fish.water_type === 'salada' ? '🐠' : '🐟';
-    const image = fish.image_mime_type ? `<img class="fish-image" src="/fish/${Number(fish.id)}/image" alt="${escapeHtml(fish.name)}" loading="lazy">` : `<span class="fish-image-placeholder" aria-hidden="true">${emoji}</span>`;
+    const image = fish.image_url ? `<img class="fish-image" src="${escapeHtml(fish.image_url)}" alt="${escapeHtml(fish.name)}" loading="lazy">` : `<span class="fish-image-placeholder" aria-hidden="true">${emoji}</span>`;
     const stock = Number(fish.stock);
     const available = stock > 0;
     const name = escapeHtml(fish.name);

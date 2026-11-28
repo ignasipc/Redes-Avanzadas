@@ -96,12 +96,6 @@ resource "docker_container" "db" {
     read_only      = true
   }
 
-  # Imágenes que init.sql carga con LOAD_FILE (se monta igual que en la Práctica 1).
-  volumes {
-    host_path      = "${local.db_dir}/images"
-    container_path = "/var/lib/mysql-files"
-  }
-
   networks_advanced {
     name = docker_network.internal.name
   }
@@ -161,6 +155,13 @@ resource "docker_container" "web" {
       "MYSQL_DATABASE=${var.mysql_database}",
       "MYSQL_USER=${var.mysql_user}",
       "MYSQL_PASSWORD=${var.mysql_password}",
+      "IMAGES_URL_PREFIX=/images",
+      "S3_ENDPOINT=http://${docker_container.storage.name}:8333",
+      "S3_BUCKET=${local.images_bucket}",
+      "S3_ACCESS_KEY=${random_string.storage_access_key.result}",
+      "S3_SECRET_KEY=${random_password.storage_secret_key.result}",
+      "AWS_REQUEST_CHECKSUM_CALCULATION=when_required",
+      "AWS_RESPONSE_CHECKSUM_VALIDATION=when_required",
     ],
     var.enable_cache ? [
       "REDIS_HOST=${docker_container.cache[0].name}",

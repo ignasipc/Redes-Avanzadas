@@ -24,6 +24,8 @@ resolvers docker
 
 frontend entrada
     bind *:8080
+    acl es_imagen path_beg /images/
+    use_backend almacen_imagenes if es_imagen
     default_backend aquarium_web
 
 backend aquarium_web
@@ -32,6 +34,12 @@ backend aquarium_web
 %{ for name in backends ~}
     server ${name} ${name}:5000
 %{ endfor ~}
+
+backend almacen_imagenes
+    http-request deny unless METH_GET || METH_HEAD
+    http-request replace-path ^/images/(.*) /${bucket}/\1
+    http-response set-header X-Image-Source s3
+    server almacen ${storage_host}:8333 check inter 5s fall 3 rise 2 resolvers docker init-addr libc,none
 
 %{ if metrics_enabled ~}
 
