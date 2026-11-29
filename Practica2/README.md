@@ -543,7 +543,7 @@ La cabecera de la página muestra qué instancia la ha servido. Para ver el repa
 for i in $(seq 20); do curl -s localhost:8081/ | grep -o 'Instancia: [a-z0-9-]*'; done | sort | uniq -c
 ```
 
-Resultado esperado en DEV (`leastconn`, 2 instancias; con una pestaña abierta, que consulta `/status` cada 10 s, el reparto puede variar ligeramente):
+Resultado esperado en DEV (`leastconn`, 2 instancias) se espera un reparto casi uniforme entre `aquarium-dev-web-1` y `-web-2`.
 
 ```
      10 Instancia: aquarium-dev-web-1
@@ -553,10 +553,8 @@ Resultado esperado en DEV (`leastconn`, 2 instancias; con una pestaña abierta, 
 En PROD (`leastconn`, 3 instancias) se espera un reparto casi uniforme entre `aquarium-prod-web-1`, `-web-2` y `-web-3`.
 
 <p align="center">
-  <img src="imagesP2/instanciaWeb1.png"
-       alt="La web servida por la instancia 1">
-  <img src="imagesP2/instanciaWeb2.png"
-       alt="La web servida por la instancia 2">
+  <img src="imagesP2/numeroInstanciasWeb.png"
+       alt="La web servida por las diferentes instancias en dev y prod">
 </p>
 
 ### 6. Tolerancia a fallos de una instancia web
@@ -625,8 +623,6 @@ Al volver a arrancar MySQL, el pez añadido sigue en el catálogo, porque los da
 <p align="center">
   <img src="imagesP2/devNoSQL.png"
        alt="Web de Dev sin MySQL disponible">
-  <img src="imagesP2/devSQLRestored.png"
-       alt="Web de Dev con MySQL restaurado manteniendo los datos">
 </p>
 
 ### 9. Caché cuando MySQL deja de estar disponible (producción)
@@ -706,8 +702,6 @@ Resultado esperado: las imágenes dejan de cargar (`503`) pero el catálogo sigu
 Al volver a arrancarlo (`docker start aquarium-prod-storage`) las imágenes vuelven a mostrarse.
 
 <p align="center">
-  <img src="imagesP2/imagenesS3.png"
-       alt="Catálogo con las imágenes servidas desde el almacenamiento">
   <img src="imagesP2/storageStop.png"
        alt="Catálogo sin imágenes con el almacenamiento parado">
 </p>
