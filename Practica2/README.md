@@ -214,8 +214,8 @@ El siguiente esquema representa los servicios de cada entorno y cómo se comunic
 
 ```mermaid
 flowchart TD
-    U(USUARIO) <-->|"localhost:8081 DEV / localhost:8080 PROD"| LB["Balanceador de carga<br/>HAProxy<br/>Puerto: 8080"]
-    LB <-->|"roundrobin DEV / leastconn PROD"| W["Aplicación web<br/>Flask + gunicorn<br/>DEV: 2 instancias · PROD: 3 instancias<br/>Puerto: 5000"]
+    U(USUARIO) <-->|"localhost:8081 DEV / localhost:8080 PROD"| LB["Balanceador de carga<br/>HAProxy<br/>Puerto: 8080/1"]
+    LB <-->|"leastconn DEV / leastconn PROD"| W["Aplicación web<br/>Flask + gunicorn<br/>DEV: 2 instancias · PROD: 3 instancias<br/>Puerto: 5000"]
     LB <-->|"peticiones /images/*"| S["Almacenamiento de archivos<br/>SeaweedFS - API S3<br/>Puerto: 8333"]
     W -->|"subida de imágenes"| S
     W <-->|"red interna"| DB["Base de datos<br/>MySQL 8.0<br/>Puerto: 3306"]
@@ -245,7 +245,7 @@ Cada entorno utiliza sus propios contenedores, redes y volúmenes, diferenciados
 | | DEV | PROD |
 |---|---|---|
 | Instancias web | 2 | 3 |
-| Política del balanceador | `roundrobin` | `leastconn` |
+| Política del balanceador | `leastconn` | `leastconn` |
 | Redis (caché) | No | Sí |
 | Monitorización | Sí | Sí |
 | Alertas por correo | No | Sí |
@@ -311,8 +311,7 @@ La alternativa más cercana es nginx, que también habría sido válida: es más
 
 | Entorno | Política | Motivo |
 |---|---|---|
-| DEV | `roundrobin` | Reparte por turnos. Es predecible y facilita comprobar el reparto |
-| PROD | `leastconn` | Envía cada petición a la instancia con menos conexiones activas. Es mejor cuando las peticiones duran tiempos muy distintos (subir una imagen frente a mostrar el catálogo) |
+| DEV Y PROD | `leastconn` | Envía cada petición a la instancia con menos conexiones activas. Es mejor cuando las peticiones duran tiempos muy distintos (subir una imagen frente a mostrar el catálogo) |
 
 La aplicación no guarda sesiones en las instancias (el estado está en MySQL y Redis), por lo que no hace falta que un mismo cliente vaya siempre a la misma instancia. La política `source`, que sí lo haría, está disponible cambiando `lb_policy`.
 
@@ -544,7 +543,7 @@ La cabecera de la página muestra qué instancia la ha servido. Para ver el repa
 for i in $(seq 20); do curl -s localhost:8081/ | grep -o 'Instancia: [a-z0-9-]*'; done | sort | uniq -c
 ```
 
-Resultado esperado en DEV (`roundrobin`, 2 instancias; con una pestaña abierta, que consulta `/status` cada 10 s, el reparto puede variar ligeramente):
+Resultado esperado en DEV (`leastconn`, 2 instancias; con una pestaña abierta, que consulta `/status` cada 10 s, el reparto puede variar ligeramente):
 
 ```
      10 Instancia: aquarium-dev-web-1
