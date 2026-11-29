@@ -162,6 +162,7 @@ resource "docker_container" "web" {
       "S3_SECRET_KEY=${random_password.storage_secret_key.result}",
       "AWS_REQUEST_CHECKSUM_CALCULATION=when_required",
       "AWS_RESPONSE_CHECKSUM_VALIDATION=when_required",
+      "INSTANCE_NAME=${local.prefix}-web-${count.index + 1}",
     ],
     var.enable_cache ? [
       "REDIS_HOST=${docker_container.cache[0].name}",

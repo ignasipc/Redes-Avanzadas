@@ -1,5 +1,6 @@
 import json
 import os
+import socket
 import uuid
 from decimal import Decimal, InvalidOperation
 
@@ -16,6 +17,8 @@ app = Flask(__name__)
 app.config['MAX_CONTENT_LENGTH'] = 5 * 1024 * 1024  # 5 MiB por imagen
 
 APP_ENV = os.getenv('APP_ENV', 'dev').strip().lower()
+# Nombre de esta instancia: lo define Terraform y se muestra en la web para ver cuál ha respondido.
+INSTANCE_NAME = os.getenv('INSTANCE_NAME') or socket.gethostname()
 CACHE_ENABLED = os.getenv('CACHE_ENABLED', 'false').strip().lower() in {'1', 'true', 'yes', 'on'}
 CATALOG_CACHE_KEY = 'aquarium:catalog:v1'
 CACHE_TTL = int(os.getenv('CACHE_TTL_SECONDS', '0'))  # 0 = sin caducidad
@@ -226,7 +229,14 @@ def index():
             catalog_error = ('MySQL no está disponible y todavía no hay un catálogo en caché. '
                              'No se pueden consultar ni modificar los datos.')
     return render_template('index.html', fish_list=fish_list, environment=APP_ENV,
-                           catalog_error=catalog_error, offline_mode=offline_mode)
+                           instance=INSTANCE_NAME, catalog_error=catalog_error,
+                           offline_mode=offline_mode)
+
+
+@app.get('/healthz')
+def healthz():
+    """Comprobación de vida para el balanceador: no depende de MySQL ni de Redis."""
+    return jsonify(status='ok', instance=INSTANCE_NAME)
 
 
 @app.get('/status')

@@ -1,0 +1,19 @@
+# Configuración de Alertmanager generada por Terraform (monitoring/main.tf).
+# Las alertas se envían por correo a Mailpit, que las captura y las muestra en su web.
+global:
+  smtp_smarthost: "${mailpit}:1025"
+  smtp_from: "alertmanager@aquarium.local"
+  smtp_require_tls: false
+
+route:
+  receiver: correo
+  group_by: ["alertname"]
+  group_wait: 10s
+  group_interval: 1m
+  repeat_interval: 1h
+
+receivers:
+  - name: correo
+    email_configs:
+      - to: "equipo@aquarium.local"
+        send_resolved: true

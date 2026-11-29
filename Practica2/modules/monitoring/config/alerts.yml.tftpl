@@ -1,0 +1,65 @@
+# Reglas de alerta de Prometheus generadas por Terraform (monitoring/main.tf).
+# Cada regla se evalúa cada 15 s; "for" es el tiempo que debe mantenerse el problema antes de avisar.
+groups:
+  - name: aquarium
+    rules:
+      # Una instancia web no responde a las comprobaciones de salud de HAProxy.
+      - alert: InstanciaWebCaida
+        expr: 'haproxy_server_status{proxy="aquarium_web", state="UP"} == 0'
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Instancia web caída: {{ $labels.server }}"
+          description: "HAProxy no recibe respuesta de {{ $labels.server }}. El tráfico se reparte entre las demás instancias."
+
+      # No queda ninguna instancia web: la aplicación está caída.
+      - alert: BalanceadorSinInstanciasWeb
+        expr: 'sum(haproxy_server_status{proxy="aquarium_web", state="UP"}) == 0'
+        for: 15s
+        labels:
+          severity: critical
+        annotations:
+          summary: "No queda ninguna instancia web activa"
+          description: "El balanceador no tiene ninguna instancia web disponible: la aplicación no responde."
+
+      # Un contenedor esencial (base de datos, balanceador, almacenamiento, caché) ha desaparecido.
+      # Se compara la lista de contenedores esperados con los que cAdvisor ha visto en los últimos 45 s.
+      - alert: ContenedorCaido
+        expr: '(${expected}) unless on(name) (container_last_seen{name=~"${prefix}-.+"} > time() - 45)'
+        for: 15s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Contenedor caído: {{ $labels.name }}"
+          description: "cAdvisor no ve el contenedor {{ $labels.name }} desde hace más de 45 segundos."
+
+      # Un contenedor consume más del 80 % de un núcleo durante un minuto.
+      - alert: CPUAlta
+        expr: 'sum by (name) (rate(container_cpu_usage_seconds_total{name=~"${prefix}-.+"}[1m])) * 100 > 80'
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "CPU alta en {{ $labels.name }}"
+          description: "{{ $labels.name }} usa más del 80 % de un núcleo (valor actual: {{ $value | printf \"%.0f\" }} %)."
+
+      # Un contenedor con límite de memoria usa más del 85 % de ese límite.
+      - alert: MemoriaAlta
+        expr: 'sum by (name) (container_memory_working_set_bytes{name=~"${prefix}-.+"}) / on(name) sum by (name) (container_spec_memory_limit_bytes{name=~"${prefix}-.+"} > 0) > 0.85'
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Memoria alta en {{ $labels.name }}"
+          description: "{{ $labels.name }} usa más del 85 % de su límite de memoria."
+
+      # El balanceador devuelve errores 5xx de las instancias web.
+      - alert: ErroresHTTP5xx
+        expr: 'sum(rate(haproxy_server_http_responses_total{proxy="aquarium_web", code="5xx"}[1m])) > 0'
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "La aplicación está devolviendo errores 5xx"
+          description: "Las instancias web responden con errores del servidor (por ejemplo, si MySQL está caído)."

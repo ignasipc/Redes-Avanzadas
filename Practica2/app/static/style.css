@@ -369,3 +369,14 @@ button:disabled {
   opacity: .48;
   filter: grayscale(.25);
 }
+
+.instance-tag { 
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  padding: 7px 9px;
+  color: #fff1c9;
+  background: rgb(255 193 7 / 14%);
+  border: 1px solid rgb(255 213 79 / 30%);
+  border-radius: 6px;
+}

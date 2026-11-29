@@ -30,7 +30,10 @@ frontend entrada
 
 backend aquarium_web
     balance ${policy}
-    default-server check inter 5s fall 3 rise 2 resolvers docker init-addr libc,none
+    option httpchk
+    http-check send meth GET uri /healthz
+    http-check expect status 200
+    default-server check inter 3s fall 2 rise 2 slowstart 20s resolvers docker init-addr libc,none
 %{ for name in backends ~}
     server ${name} ${name}:5000
 %{ endfor ~}

@@ -2,23 +2,30 @@
 #
 #   MÉTRICAS (red interna "metrics")   HAProxy + cAdvisor -> Prometheus -> Grafana
 #   LOGS     (red interna "logs")      Docker -> Alloy -> Loki          -> Grafana
+#   ALERTAS  (solo si enable_alerts)   Prometheus (reglas) -> Alertmanager -> correo en Mailpit
 #
-# Grafana es lo único conectado a las dos redes (y a una tercera, normal, para
-# publicar su puerto en el host): métricas y logs no se mezclan hasta Grafana.
+# Grafana es lo único conectado a las redes de métricas y de logs (y a una tercera, normal,
+# para publicar su puerto en el host): métricas y logs no se mezclan hasta Grafana.
 
 locals {
   # Versiones de las imágenes, fijadas en un único sitio.
-  images = {
-    prometheus = "prom/prometheus:v3.14.0"
-    grafana    = "grafana/grafana:12.4.0"
-    loki       = "grafana/loki:3.7.6"
-    alloy      = "grafana/alloy:v1.20.0"
-    cadvisor   = "ghcr.io/google/cadvisor:v0.60.3"
-  }
+  images = merge(
+    {
+      prometheus = "prom/prometheus:v3.14.0"
+      grafana    = "grafana/grafana:12.4.0"
+      loki       = "grafana/loki:3.7.6"
+      alloy      = "grafana/alloy:v1.20.0"
+      cadvisor   = "ghcr.io/google/cadvisor:v0.60.3"
+    },
+    var.enable_alerts ? {
+      alertmanager = "prom/alertmanager:v0.31.1"
+      mailpit      = "axllent/mailpit:v1.29.6"
+    } : {}
+  )
 
   # El nombre del contenedor es también su nombre DNS dentro de las redes.
   # "lb" es el balanceador, que crea el módulo padre.
-  names = { for s in ["lb", "prometheus", "loki", "grafana", "alloy", "cadvisor"] : s => "${var.prefix}-${s}" }
+  names = { for s in ["lb", "prometheus", "loki", "grafana", "alloy", "cadvisor", "alertmanager", "mailpit"] : s => "${var.prefix}-${s}" }
 }
 
 # ---------------------------------------------------------------------------
@@ -36,7 +43,8 @@ resource "docker_network" "logs" {
   internal = true
 }
 
-# Red normal, solo para poder publicar el puerto de Grafana.
+# Red normal: permite publicar los puertos de Grafana, Alertmanager y Mailpit en el host
+# y que Alertmanager llegue a Mailpit.
 resource "docker_network" "access" {
   name = "${var.prefix}-grafana-access"
 }
@@ -64,9 +72,10 @@ resource "docker_container" "cadvisor" {
   restart       = "unless-stopped"
   memory        = 256
   security_opts = ["no-new-privileges:true"]
-  command = ["--docker_only=true", "--housekeeping_interval=15s"]
+  command       = ["--docker_only=true", "--housekeeping_interval=15s"]
 
   # Necesita ver el host para medir los contenedores (todo en solo lectura).
+  # Con Docker 29 (almacén de imágenes containerd) también necesita el socket de containerd.
   volumes {
     host_path      = "/"
     container_path = "/rootfs"
@@ -98,7 +107,8 @@ resource "docker_container" "cadvisor" {
   }
 }
 
-# Recoge (scrape) las métricas de HAProxy y cAdvisor cada 15 s y las almacena 7 días.
+# Recoge (scrape) las métricas de HAProxy y cAdvisor cada 15 s, las almacena 7 días y,
+# si hay alertas, evalúa las reglas de alerta y se las envía a Alertmanager.
 resource "docker_container" "prometheus" {
   name          = local.names.prometheus
   image         = docker_image.this["prometheus"].image_id
@@ -115,9 +125,23 @@ resource "docker_container" "prometheus" {
   upload {
     file = "/etc/prometheus/prometheus.yml"
     content = templatefile("${path.module}/config/prometheus.yml.tftpl", {
-      lb       = local.names.lb
-      cadvisor = local.names.cadvisor
+      lb             = local.names.lb
+      cadvisor       = local.names.cadvisor
+      alerts_enabled = var.enable_alerts
+      alertmanager   = local.names.alertmanager
     })
+  }
+
+  # Reglas de alerta (solo si enable_alerts).
+  dynamic "upload" {
+    for_each = var.enable_alerts ? [1] : []
+    content {
+      file = "/etc/prometheus/alerts.yml"
+      content = templatefile("${path.module}/config/alerts.yml.tftpl", {
+        prefix   = var.prefix
+        expected = join(" or ", [for n in var.critical_containers : "label_replace(vector(1), \"name\", \"${n}\", \"\", \"\")"])
+      })
+    }
   }
 
   volumes {
@@ -127,6 +151,67 @@ resource "docker_container" "prometheus" {
 
   networks_advanced {
     name = docker_network.metrics.name
+  }
+}
+
+# ---------------------------------------------------------------------------
+# Alertas: Alertmanager -> correo en Mailpit (solo si enable_alerts)
+# ---------------------------------------------------------------------------
+
+# Recibe las alertas de Prometheus, las agrupa y las envía por correo.
+resource "docker_container" "alertmanager" {
+  count         = var.enable_alerts ? 1 : 0
+  name          = local.names.alertmanager
+  image         = docker_image.this["alertmanager"].image_id
+  restart       = "unless-stopped"
+  memory        = 128
+  security_opts = ["no-new-privileges:true"]
+
+  command = [
+    "--config.file=/etc/alertmanager/alertmanager.yml",
+    "--storage.path=/alertmanager",
+    "--cluster.listen-address=", # una sola instancia: sin modo clúster
+  ]
+
+  upload {
+    file = "/etc/alertmanager/alertmanager.yml"
+    content = templatefile("${path.module}/config/alertmanager.yml.tftpl", {
+      mailpit = local.names.mailpit
+    })
+  }
+
+  ports {
+    internal = 9093
+    external = var.alertmanager_port
+    ip       = "127.0.0.1"
+  }
+
+  # Métricas: para que Prometheus le envíe las alertas. Acceso: para llegar a Mailpit.
+  networks_advanced {
+    name = docker_network.metrics.name
+  }
+  networks_advanced {
+    name = docker_network.access.name
+  }
+}
+
+# Servidor de correo de pruebas: captura los correos con las alertas y los muestra en una web.
+resource "docker_container" "mailpit" {
+  count         = var.enable_alerts ? 1 : 0
+  name          = local.names.mailpit
+  image         = docker_image.this["mailpit"].image_id
+  restart       = "unless-stopped"
+  memory        = 128
+  security_opts = ["no-new-privileges:true"]
+
+  ports {
+    internal = 8025
+    external = var.mailpit_port
+    ip       = "127.0.0.1"
+  }
+
+  networks_advanced {
+    name = docker_network.access.name
   }
 }
 
@@ -215,7 +300,7 @@ resource "docker_container" "grafana" {
     "GF_AUTH_ANONYMOUS_ENABLED=false",
     "GF_ANALYTICS_REPORTING_ENABLED=false",
     "GF_ANALYTICS_CHECK_FOR_UPDATES=false",
-    "GF_AUTH_LOGIN_COOKIE_NAME=grafana_session_${var.environment}",
+    "GF_AUTH_LOGIN_COOKIE_NAME=grafana_session_${var.environment}", # un nombre distinto por entorno evita que DEV y PROD se cierren la sesión
   ]
 
   # Solo accesible desde la propia máquina.
