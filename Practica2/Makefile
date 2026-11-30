@@ -33,6 +33,16 @@ show:
 	@printf "\nVolumenes creados: \n----------------------------------------------\n"
 	docker volume ls
 
+down-prod-web:
+	docker stop aquarium-prod-web-3
+
+down-dev-web:
+	docker stop aquarium-dev-web-2
+
+restore-web:
+	docker start aquarium-prod-web-3
+	docker start aquarium-dev-web-2
+
 # Elimina el entorno de desarrollo (contenedores, red, imagen y volúmenes).
 destroy-dev:
 	terraform -chdir=environments/dev destroy
