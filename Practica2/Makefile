@@ -1,5 +1,7 @@
 .PHONY: up-dev up-prod destroy-dev destroy-prod
 
+BROWSER := firefox
+
 # Levanta el entorno de desarrollo (web + MySQL, sin Redis).
 up-dev:
 	terraform -chdir=environments/dev init
@@ -13,6 +15,23 @@ up-prod:
 	terraform -chdir=environments/prod plan -out=tfplan
 	@printf "¿Aplicar este plan? [y/N] "; read r; [ "$$r" = "y" ] || { echo "Cancelado."; exit 1; }
 	terraform -chdir=environments/prod apply tfplan
+
+open: open-dev open-prod
+
+open-dev: 
+	@$(BROWSER) --new-tab http://localhost:8081
+	@$(BROWSER) --new-tab http://localhost:3001
+
+open-prod:
+	@$(BROWSER) --new-tab http://localhost:8080
+	@$(BROWSER) --new-tab http://localhost:3000
+	@$(BROWSER) --new-tab http://localhost:8025
+
+show:
+	@printf "Contenedores activos e inactivos: \n----------------------------------------------\n"
+	docker ps -a
+	@printf "\nVolumenes creados: \n----------------------------------------------\n"
+	docker volume ls
 
 # Elimina el entorno de desarrollo (contenedores, red, imagen y volúmenes).
 destroy-dev:
